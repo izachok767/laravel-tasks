@@ -15,7 +15,16 @@ class TaskController extends Controller
     {
         Gate::authorize('viewAny', Task::class);
 
-        $tasks = Task::with('user')->latest()->get();
+        $query = Task::with('user')->latest();
+
+        if (!auth()->user()->is_admin) {
+            $query->where(function ($q) {
+                $q->where('status', '!=', 'completed')
+                  ->orWhereNull('status');
+            });
+        }
+
+        $tasks = $query->get();
 
         return view('tasks.index', compact('tasks'));
     }
@@ -25,7 +34,6 @@ class TaskController extends Controller
         Gate::authorize('create', Task::class);
 
         $users = User::where('is_admin', false)->orWhereNull('is_admin')->get();
-
 
         return view('tasks.create', compact('users'));
     }
@@ -41,12 +49,11 @@ class TaskController extends Controller
         ]);
 
         $task = Task::create([
-    'title' => $validated['title'],
-    'description' => $validated['description'] ?? null,
-    'user_id' => $validated['user_id'] ?? null,
-    'admin_id' => auth()->id(),
-]);
-
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'user_id' => $validated['user_id'] ?? null,
+            'admin_id' => auth()->id(),
+        ]);
 
         if ($task->user) {
             $task->user->notify(new NotePublished($task));
@@ -62,14 +69,14 @@ class TaskController extends Controller
         return view('tasks.show', compact('task'));
     }
 
-public function edit(Task $task)
-{
-    Gate::authorize('update', $task);
+    public function edit(Task $task)
+    {
+        Gate::authorize('update', $task);
 
-    $users = User::where('is_admin', false)->orWhereNull('is_admin')->get();
+        $users = User::where('is_admin', false)->orWhereNull('is_admin')->get();
 
-    return view('tasks.edit', compact('task', 'users'));
-}
+        return view('tasks.edit', compact('task', 'users'));
+    }
 
     public function update(StoreTaskRequest $request, Task $task)
     {
@@ -88,7 +95,7 @@ public function edit(Task $task)
 
         return redirect()->route('tasks.index');
     }
-        // 1. Сторінка "Мої завдання" (лише ті, які взяв поточний користувач)
+
     public function myTasks()
     {
         $tasks = Task::where('user_id', auth()->id())->latest()->get();
@@ -96,7 +103,6 @@ public function edit(Task $task)
         return view('tasks.my', compact('tasks'));
     }
 
-    // 2. Користувач натискає "+" і бере завдання в роботу
     public function take(Task $task)
     {
         if ($task->user_id !== null) {
@@ -124,7 +130,8 @@ public function edit(Task $task)
 
         return back();
     }
-public function cancel(Task $task)
+
+    public function cancel(Task $task)
     {
         if ($task->user_id !== auth()->id()) {
             abort(403);
